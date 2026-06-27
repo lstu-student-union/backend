@@ -1,0 +1,395 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model activity {
+  activity_id        Int                 @id(map: "pk_activity") @unique(map: "activity_pk") @default(autoincrement())
+  profile_id         Int
+  activity_type      activity_type
+  student_profile    profile             @relation(fields: [profile_id], references: [profile_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_activity_participa_student_")
+  event_attendance   event_attendance?
+  event_organization event_organization?
+  point_accrual      point_accrual[]
+  position_holding   position_holding?
+
+  @@index([profile_id], map: "participates_fk")
+}
+
+model activity_tariff {
+  tariff_id               Int                       @id(map: "pk_activity_tariff") @unique(map: "activity_tariff_pk") @default(autoincrement())
+  tariff_type             activity_type
+  tariff_points_prev      Decimal                   @db.Decimal
+  tariff_points_report    Decimal                   @db.Decimal
+  attendance_tariff       attendance_tariff[]
+  organization_tariff     organization_tariff[]
+  position_holding_tariff position_holding_tariff[]
+}
+
+model application {
+  application_id                 Int                             @id(map: "pk_application") @unique(map: "application_pk") @default(autoincrement())
+  applicant_id                   Int
+  reviewer_id                    Int?
+  application_type               application_type
+  application_status             application_status              @default(pending)
+  application_created_at         DateTime                        @default(dbgenerated("'2026-06-14'::date")) @db.Date
+  application_updated_at         DateTime?                       @db.Date
+  application_comment            String?                         @db.VarChar(1024)
+  applicant                      profile                         @relation("application_applicant_idTostudent_profile", fields: [applicant_id], references: [profile_id], onUpdate: Restrict, map: "fk_applicat_create_student_")
+  reviewer                       profile?                        @relation("application_reviewer_idTostudent_profile", fields: [reviewer_id], references: [profile_id], onDelete: Restrict, onUpdate: Restrict, map: "fk_applicat_review_student_")
+  event_attendance_application   event_attendance_application?
+  event_holding_application      event_holding_application?
+  event_organization_application event_organization_application?
+  position_application           position_application?
+
+  @@index([applicant_id], map: "create_fk")
+  @@index([reviewer_id], map: "review_fk")
+}
+
+model event {
+  event_id                     Int                            @id(map: "pk_event") @unique(map: "event_pk") @default(autoincrement())
+  event_level_id               Int
+  application_id               Int?
+  event_name                   String                         @db.VarChar(200)
+  event_description            String?                        @db.VarChar(2000)
+  event_start_date             DateTime                       @db.Date
+  event_end_date               DateTime                       @db.Date
+  event_location               String                         @db.VarChar(255)
+  approved_roles               approved_roles[]
+  event_holding_application    event_holding_application?     @relation(fields: [application_id], references: [application_id], onDelete: Restrict, onUpdate: Restrict, map: "fk_event_approve_e_event_ho")
+  event_level                  event_level                    @relation(fields: [event_level_id], references: [event_level_id], onUpdate: Restrict, map: "fk_event_has_level_event_le")
+  event_attendance             event_attendance[]
+  event_attendance_application event_attendance_application[]
+
+  @@index([application_id], map: "approve_event_fk")
+  @@index([event_level_id], map: "has_level_fk")
+}
+
+model event_attendance {
+  activity_id                  Int                           @id(map: "pk_event_attendance") @unique(map: "event_attendance_pk")
+  event_id                     Int
+  application_id               Int?
+  event_attendance_application event_attendance_application? @relation(fields: [application_id], references: [application_id], onDelete: Restrict, onUpdate: Restrict, map: "fk_event_at_allows_ev_event_at")
+  event                        event                         @relation(fields: [event_id], references: [event_id], onUpdate: Restrict, map: "fk_event_at_defines_e_event")
+  activity                     activity                      @relation(fields: [activity_id], references: [activity_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_event_at_is_attend_activity")
+
+  @@index([application_id], map: "allows_event_attendance_fk")
+  @@index([event_id], map: "defines_event_for_participant_f")
+}
+
+model event_attendance_application {
+  application_id   Int                @id(map: "pk_event_attendance_applicatio") @unique(map: "event_attendance_application_pk")
+  event_id         Int
+  event_attendance event_attendance[]
+  application      application        @relation(fields: [application_id], references: [application_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_event_at_details_e_applicat")
+  event            event              @relation(fields: [event_id], references: [event_id], onUpdate: Restrict, map: "fk_event_at_request_e_event")
+
+  @@index([event_id], map: "request_event_attende_fk")
+}
+
+model event_holding_application {
+  application_id            Int              @id(map: "pk_event_holding_application") @unique(map: "event_holding_application_pk")
+  event_level_id            Int
+  event_holding_name        String           @db.VarChar(200)
+  event_holding_description String?          @db.VarChar(2000)
+  event_holding_start_date  DateTime         @db.Date
+  event_holding_end_date    DateTime         @db.Date
+  event_holding_location    String           @db.VarChar(256)
+  event                     event[]
+  application               application      @relation(fields: [application_id], references: [application_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_event_ho_details_e_applicat")
+  event_level               event_level      @relation(fields: [event_level_id], references: [event_level_id], onUpdate: Restrict, map: "fk_event_ho_requests__event_le")
+  requested_role            requested_role[]
+
+  @@index([event_level_id], map: "requests_event_level_fk")
+}
+
+model event_level {
+  event_level_id            Int                         @id(map: "pk_event_level") @unique(map: "event_level_pk") @default(autoincrement())
+  event_level_name          String                      @db.VarChar(64)
+  is_estimated              Boolean                     @default(false)
+  attendance_tariff         attendance_tariff[]
+  event                     event[]
+  event_holding_application event_holding_application[]
+  organization_tariff       organization_tariff[]
+}
+
+model event_organization {
+  activity_id                                                Int                             @id(map: "pk_event_organization") @unique(map: "event_organization_pk")
+  application_id                                             Int?
+  organizer_role_id                                          Int
+  event_id                                                   Int
+  event_organization_application                             event_organization_application? @relation(fields: [application_id], references: [application_id], onDelete: Restrict, onUpdate: Restrict, map: "fk_event_or_allows_ev_event_or")
+  approved_roles                                             approved_roles                  @relation(fields: [organizer_role_id, event_id], references: [organizer_role_id, event_id], onUpdate: Restrict, map: "fk_event_or_defines_e_approved")
+  activity                                                   activity                        @relation(fields: [activity_id], references: [activity_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_event_or_is_organi_activity")
+  raiting_line_raiting_line_evaluator_idToevent_organization raiting_line[]                  @relation("raiting_line_evaluator_idToevent_organization")
+  raiting_line_raiting_line_evaluated_idToevent_organization raiting_line[]                  @relation("raiting_line_evaluated_idToevent_organization")
+
+  @@index([application_id], map: "allows_event_organization_fk")
+  @@index([organizer_role_id, event_id], map: "defines_event_organizer_role_fk")
+}
+
+model event_organization_application {
+  application_id     Int                  @id(map: "pk_event_organization_applicat") @unique(map: "event_organization_application_")
+  organizer_role_id  Int
+  event_id           Int
+  event_organization event_organization[]
+  application        application          @relation(fields: [application_id], references: [application_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_event_or_details_e_applicat")
+  approved_roles     approved_roles       @relation(fields: [organizer_role_id, event_id], references: [organizer_role_id, event_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_event_or_request_e_approved")
+
+  @@index([organizer_role_id, event_id], map: "request_event_organization_role")
+}
+
+model institute {
+  institute_id         Int          @id(map: "pk_institute") @unique(map: "institute_pk") @default(autoincrement())
+  institute_full_name  String       @db.VarChar(512)
+  institute_short_name String       @db.VarChar(16)
+  profbureau           profbureau[]
+  student              student[]
+}
+
+model organization_tariff {
+  tariff_id       Int
+  role_level_id   Int
+  event_level_id  Int
+  event_level     event_level     @relation(fields: [event_level_id], references: [event_level_id], onUpdate: Restrict, map: "fk_organiza_defines_r_event_le")
+  role_level      role_level      @relation(fields: [role_level_id], references: [role_level_id], onUpdate: Restrict, map: "fk_organiza_defines_r_role_lev")
+  activity_tariff activity_tariff @relation(fields: [tariff_id], references: [tariff_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_organiza_is_organi_activity")
+
+  @@id([tariff_id, role_level_id, event_level_id], map: "pk_organization_tariff")
+  @@unique([tariff_id, role_level_id, event_level_id], map: "organization_tariff_pk")
+  @@index([event_level_id], map: "defines_rate_level_fk")
+  @@index([role_level_id], map: "defines_rate_responsibility_fk")
+  @@index([tariff_id], map: "is_organization_tariff_fk")
+}
+
+model organizer_role {
+  organizer_role_id   Int              @id(map: "pk_organizer_role") @unique(map: "organizer_role_pk") @default(autoincrement())
+  role_area_id        Int
+  role_level_id       Int
+  organizer_role_name String           @db.VarChar(256)
+  approved_roles      approved_roles[]
+  role_area           role_area        @relation(fields: [role_area_id], references: [role_area_id], onUpdate: Restrict, map: "fk_organize_defines_r_role_are")
+  role_level          role_level       @relation(fields: [role_level_id], references: [role_level_id], onUpdate: Restrict, map: "fk_organize_defines_r_role_lev")
+  requested_role      requested_role[]
+
+  @@index([role_area_id], map: "defines_role_area_fk")
+  @@index([role_level_id], map: "defines_role_level_fk")
+}
+
+model osn {
+  osn_id   Int        @id(map: "pk_osn") @unique(map: "osn_pk") @default(autoincrement())
+  osn_name String     @db.VarChar(512)
+  osn_type osn_type
+  position position[]
+}
+
+model position {
+  position_id             Int                       @id(map: "pk_position") @unique(map: "position_pk") @default(autoincrement())
+  profbureau_id           Int?
+  position_level_id       Int
+  osn_id                  Int?
+  position_name           String                    @db.VarChar(200)
+  position_is_plurality   Boolean
+  osn                     osn?                      @relation(fields: [osn_id], references: [osn_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_position_defines_o_osn")
+  position_level          position_level            @relation(fields: [position_level_id], references: [position_level_id], onUpdate: Restrict, map: "fk_position_defines_p_position")
+  profbureau              profbureau?               @relation(fields: [profbureau_id], references: [profbureau_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_position_defines_p_profbure")
+  position_application    position_application[]
+  position_holding        position_holding[]
+  position_holding_tariff position_holding_tariff[]
+
+  @@index([osn_id], map: "defines_osn_fk")
+  @@index([position_level_id], map: "defines_position_responsibility")
+  @@index([profbureau_id], map: "defines_profbureau_fk")
+}
+
+model position_application {
+  application_id   Int                @id(map: "pk_position_application") @unique(map: "position_application_pk")
+  position_id      Int
+  application      application        @relation(fields: [application_id], references: [application_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_position_details_p_applicat")
+  position         position           @relation(fields: [position_id], references: [position_id], onUpdate: Restrict, map: "fk_position_requests__position")
+  position_holding position_holding[]
+
+  @@index([position_id], map: "requests_position_fk")
+}
+
+model position_holding {
+  activity_id                 Int                   @id(map: "pk_position_holding") @unique(map: "position_holding_pk")
+  position_id                 Int
+  application_id              Int?
+  position_holding_start_date DateTime              @db.Date
+  position_holding_end_date   DateTime?             @db.Date
+  position_application        position_application? @relation(fields: [application_id], references: [application_id], onDelete: Restrict, onUpdate: Restrict, map: "fk_position_allows_po_position")
+  position                    position              @relation(fields: [position_id], references: [position_id], onUpdate: Restrict, map: "fk_position_defines_s_position")
+  activity                    activity              @relation(fields: [activity_id], references: [activity_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_position_is_positi_activity")
+
+  @@index([application_id], map: "allows_post_holding_fk")
+  @@index([position_id], map: "defines_student_position_fk")
+}
+
+model position_holding_tariff {
+  tariff_id       Int
+  position_id     Int
+  position        position        @relation(fields: [position_id], references: [position_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_position_defines_p_position")
+  activity_tariff activity_tariff @relation(fields: [tariff_id], references: [tariff_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_position_is_positi_activity")
+
+  @@id([tariff_id, position_id], map: "pk_position_holding_tariff")
+  @@unique([tariff_id, position_id], map: "position_holding_tariff_pk")
+  @@index([position_id], map: "defines_postion_rate_fk")
+  @@index([tariff_id], map: "is_position_holding_tariff_fk")
+}
+
+model position_level {
+  position_level_id   Int        @id(map: "pk_position_level") @unique(map: "position_level_pk") @default(autoincrement())
+  position_level_name String     @db.VarChar(512)
+  position            position[]
+}
+
+model profbureau {
+  profbureau_id   Int        @id(map: "pk_profbureau") @unique(map: "profbureau_pk") @default(autoincrement())
+  institute_id    Int?
+  profbureau_name String     @db.VarChar(512)
+  position        position[]
+  institute       institute? @relation(fields: [institute_id], references: [institute_id], onDelete: Restrict, onUpdate: Restrict, map: "fk_profbure_defines_i_institut")
+
+  @@index([institute_id], map: "defines_institute_fk")
+}
+
+model raiting_line {
+  evaluator_id          Int
+  evaluated_id          Int
+  raiting_line_proposed Decimal            @db.Decimal
+  raiting_line_actual   Decimal?           @db.Decimal
+  evaluator             event_organization @relation("raiting_line_evaluator_idToevent_organization", fields: [evaluator_id], references: [activity_id], onUpdate: Restrict, map: "fk_raiting__estimated_event_or")
+  evaluated             event_organization @relation("raiting_line_evaluated_idToevent_organization", fields: [evaluated_id], references: [activity_id], onUpdate: Restrict, map: "fk_raiting__evaluates_event_or")
+
+  @@id([evaluator_id, evaluated_id], map: "pk_raiting_line")
+  @@unique([evaluator_id, evaluated_id], map: "raiting_line_pk")
+  @@index([evaluator_id], map: "estimated_fk")
+  @@index([evaluated_id], map: "evaluates_fk")
+}
+
+model requested_role {
+  application_id            Int
+  organizer_role_id         Int
+  is_approved               Boolean                   @default(false)
+  event_holding_application event_holding_application @relation(fields: [application_id], references: [application_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_requeste_defines_e_event_ho")
+  organizer_role            organizer_role            @relation(fields: [organizer_role_id], references: [organizer_role_id], onUpdate: Restrict, map: "fk_requeste_defines_r_organize")
+
+  @@id([application_id, organizer_role_id], map: "pk_requested_role")
+  @@unique([application_id, organizer_role_id], map: "requested_role_pk")
+  @@index([application_id], map: "defines_event_holding_applicati")
+  @@index([organizer_role_id], map: "defines_requested_role_fk")
+}
+
+model role_area {
+  role_area_id   Int              @id(map: "pk_role_area") @unique(map: "role_area_pk") @default(autoincrement())
+  role_area_name String           @db.VarChar(200)
+  organizer_role organizer_role[]
+}
+
+model role_level {
+  role_level_id       Int                   @id(map: "pk_role_level") @unique(map: "role_level_pk") @default(autoincrement())
+  role_level_name     String                @db.VarChar(200)
+  role_weight         Float
+  organization_tariff organization_tariff[]
+  organizer_role      organizer_role[]
+}
+
+model student {
+  profile_id          Int       @id(map: "pk_student") @unique(map: "student_pk")
+  institute_id        Int
+  student_last_name   String    @db.VarChar(100)
+  student_first_name  String    @db.VarChar(60)
+  student_middle_name String?   @db.VarChar(60)
+  student_direction   String    @db.VarChar(32)
+  student_profile     profile   @relation(fields: [profile_id], references: [profile_id], onUpdate: Restrict, map: "fk_student_has_info_student_")
+  institute           institute @relation(fields: [institute_id], references: [institute_id], onUpdate: Restrict, map: "fk_student_trains_institut")
+
+  @@index([institute_id], map: "trains_fk")
+}
+
+model approved_roles {
+  organizer_role_id              Int
+  event_id                       Int
+  event                          event                            @relation(fields: [event_id], references: [event_id], onUpdate: Restrict, map: "fk_approved_defines_a_event")
+  organizer_role                 organizer_role                   @relation(fields: [organizer_role_id], references: [organizer_role_id], onUpdate: Restrict, map: "fk_approved_defines_a_organize")
+  event_organization             event_organization[]
+  event_organization_application event_organization_application[]
+
+  @@id([organizer_role_id, event_id], map: "pk_approved_roles")
+  @@unique([organizer_role_id, event_id], map: "approved_roles_pk")
+  @@index([organizer_role_id], map: "defines_approved_role_fk")
+  @@index([event_id], map: "defines_approved_roles_fk")
+}
+
+model point_accrual {
+  point_accrual_id  Int       @id(map: "pk_point_accrual") @unique(map: "point_accrual_pk") @default(autoincrement())
+  profile_id        Int
+  activity_id       Int?
+  points_prev_sem   Decimal   @db.Decimal
+  points_report_sem Decimal   @db.Decimal
+  activity          activity? @relation(fields: [activity_id], references: [activity_id], onDelete: Restrict, onUpdate: Restrict, map: "fk_point_ac_defines_e_activity")
+  student_profile   profile   @relation(fields: [profile_id], references: [profile_id], onUpdate: Restrict, map: "fk_point_ac_defines_e_student_")
+
+  @@index([activity_id], map: "defines_evaluated_activity_fk")
+  @@index([profile_id], map: "defines_evaluated_profile_fk")
+}
+
+model attendance_tariff {
+  tariff_id       Int
+  event_level_id  Int
+  event_level     event_level     @relation(fields: [event_level_id], references: [event_level_id], onUpdate: Restrict, map: "fk_attendan_defines_a_event_le")
+  activity_tariff activity_tariff @relation(fields: [tariff_id], references: [tariff_id], onDelete: Cascade, onUpdate: Restrict, map: "fk_attendan_is_attend_activity")
+
+  @@id([tariff_id, event_level_id], map: "pk_attendance_tariff")
+  @@unique([tariff_id, event_level_id], map: "attendence_tariff_pk")
+  @@index([event_level_id], map: "defines_attendance_event_level_")
+  @@index([tariff_id], map: "is_attendance_tariff_fk")
+}
+
+model profile {
+  profile_id             Int             @id(map: "pk_profile") @unique(map: "student_profile_pk") @default(autoincrement())
+  profile_mail           String          @unique(map: "ak_identifier_2_profile") @db.VarChar(255)
+  profile_phone          String          @unique(map: "ak_identifier_3_profile") @db.VarChar(64)
+  profile_hash_pass      String          @db.VarChar(60)
+  profile_role           student_role    @default(student)
+  activity               activity[]
+  submitted_applications application[]   @relation("application_applicant_idTostudent_profile")
+  reviewed_applications  application[]   @relation("application_reviewer_idTostudent_profile")
+  point_accrual          point_accrual[]
+  student                student?
+}
+
+enum activity_type {
+  event_attendance
+  event_organization
+  position_holding
+}
+
+enum application_status {
+  pending
+  approved
+  rejected
+}
+
+enum application_type {
+  event_holding
+  event_organization
+  event_attendance
+  position_holding
+}
+
+enum osn_type {
+  association
+  sector
+  direction
+}
+
+enum student_role {
+  student
+  admin
+}
